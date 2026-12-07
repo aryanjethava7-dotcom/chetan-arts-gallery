@@ -17,7 +17,12 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:14px;paddi
 .admin-section{max-width:600px;margin:30px auto;padding:0 16px}.admin-toggle{width:100%;border:1px solid #e6e6e6;background:white;color:#333;border-radius:12px;padding:15px;font-weight:700;text-align:left}.admin-box{background:white;padding:20px;margin-top:10px;border:1px solid var(--line);border-radius:14px}.admin-box h2{margin:0 0 15px;font-size:20px}.admin-box label{display:block;font-size:12px;font-weight:700;margin-top:12px}.admin-box input[type=email],.admin-box input[type=password]{display:block;width:100%;padding:12px;margin-top:6px;border:1px solid #ddd;border-radius:9px;background:white}.admin-box input[type=file]{display:block;width:100%;margin:14px 0;font-size:12px}.admin-buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}#adminMessage{font-size:13px;line-height:1.6;overflow-wrap:anywhere}[hidden]{display:none!important}
 footer{background:var(--b);color:#bbb;text-align:center;padding:25px 15px;font-size:12px;line-height:1.8}footer strong{color:white}
 #viewer{display:none;position:fixed;z-index:1000;inset:0;width:100vw;height:100vh;height:100dvh;background:#000;align-items:center;justify-content:center;padding:0;margin:0;overflow:hidden}
-#large{display:block;width:100%;height:100%;max-width:100vw;max-height:100vh;max-height:100dvh;object-fit:contain;touch-action:pan-y;user-select:none;-webkit-user-drag:none}
+#large{display:block;width:100%;height:100%;max-width:100vw;max-height:100vh;max-height:100dvh;object-fit:contain;touch-action:none;user-select:none;-webkit-user-drag:none;transform-origin:center center;will-change:transform}
+@keyframes photoSlideFromRight{from{transform:translateX(100%)}to{transform:translateX(0)}}
+@keyframes photoSlideFromLeft{from{transform:translateX(-100%)}to{transform:translateX(0)}}
+#large.slide-from-right{animation:photoSlideFromRight .24s ease-out both}
+#large.slide-from-left{animation:photoSlideFromLeft .24s ease-out both}
+
 @media(min-width:620px){#gallery{grid-template-columns:repeat(3,minmax(0,1fr));gap:17px}}@media(min-width:900px){#gallery{grid-template-columns:repeat(4,minmax(0,1fr));gap:19px}}
 @media(max-width:650px){nav{padding:13px 15px}.brand-name img{width:155px;height:40px}.navlinks{display:none}.hero{padding:43px 18px 46px}.hero h1{font-size:36px}.quick-info{grid-template-columns:1fr;margin-top:-16px;gap:8px}.info-card{padding:12px}.section{padding-top:38px}.section-head{align-items:start;flex-direction:column}.contact-grid{grid-template-columns:1fr}#gallery{gap:10px}}
 </style></head><body>
@@ -39,10 +44,49 @@ document.getElementById("year").textContent=new Date().getFullYear();
 document.getElementById("adminToggle").onclick=()=>{const box=document.getElementById("adminBox");box.hidden=!box.hidden;document.getElementById("adminToggle").querySelector("span").textContent=box.hidden?"＋":"−";};
 function getCategory(photo){const t=((photo.name||"")+" "+(photo.filename||"")).toLowerCase();if(t.includes("acrylic"))return"Acrylic";if(t.includes("led"))return"LED";if(t.includes("acp"))return"ACP";if(t.includes("nameplate")||t.includes("name plate")||t.includes("name-plate"))return"Name Plate";return"Other";}
 function viewerPhotos(){return allPhotos.filter(p=>p.url);}
-let swipeStartX=0,swipeStartY=0;
-function showPhoto(i){const p=viewerPhotos();if(!p.length)return;currentPhotoIndex=(i+p.length)%p.length;large.src=p[currentPhotoIndex].url;}
-large.addEventListener("touchstart",e=>{if(e.touches.length===1){swipeStartX=e.touches[0].clientX;swipeStartY=e.touches[0].clientY;}},{passive:true});
-large.addEventListener("touchend",e=>{if(!e.changedTouches.length)return;const dx=e.changedTouches[0].clientX-swipeStartX;const dy=e.changedTouches[0].clientY-swipeStartY;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)){showPhoto(currentPhotoIndex+(dx<0?1:-1));}},{passive:true});
+let zoomScale=1,panX=0,panY=0,touchStartX=0,touchStartY=0,lastTapAt=0;
+let pinchStartDistance=0,pinchStartScale=1,lastTouchX=0,lastTouchY=0;
+function applyImageTransform(){large.style.transform=`translate(${panX}px,${panY}px) scale(${zoomScale})`;}
+function resetImageZoom(){zoomScale=1;panX=0;panY=0;applyImageTransform();}
+let slideBusy=false;
+function showPhoto(i){const p=viewerPhotos();if(!p.length)return;currentPhotoIndex=(i+p.length)%p.length;large.classList.remove("slide-from-left","slide-from-right");large.src=p[currentPhotoIndex].url;resetImageZoom();}
+function slidePhoto(direction){
+  const p=viewerPhotos();if(p.length<2||slideBusy)return;
+  slideBusy=true;
+  currentPhotoIndex=(currentPhotoIndex+(direction>0?1:-1)+p.length)%p.length;
+  large.classList.remove("slide-from-left","slide-from-right");
+  large.style.transform="none";
+  large.src=p[currentPhotoIndex].url;
+  void large.offsetWidth;
+  large.classList.add(direction>0?"slide-from-right":"slide-from-left");
+  resetImageZoom();
+  window.setTimeout(()=>{large.classList.remove("slide-from-left","slide-from-right");slideBusy=false;},260);
+}
+function touchDistance(touches){const dx=touches[0].clientX-touches[1].clientX,dy=touches[0].clientY-touches[1].clientY;return Math.hypot(dx,dy);}
+large.addEventListener("touchstart",e=>{
+  if(e.touches.length===2){pinchStartDistance=touchDistance(e.touches);pinchStartScale=zoomScale;}
+  else if(e.touches.length===1){touchStartX=lastTouchX=e.touches[0].clientX;touchStartY=lastTouchY=e.touches[0].clientY;}
+},{passive:false});
+large.addEventListener("touchmove",e=>{
+  if(e.touches.length===2){
+    e.preventDefault();
+    const distance=touchDistance(e.touches);
+    if(pinchStartDistance>0){zoomScale=Math.max(1,Math.min(5,pinchStartScale*distance/pinchStartDistance));if(zoomScale===1){panX=0;panY=0;}applyImageTransform();}
+  }else if(e.touches.length===1&&zoomScale>1){
+    e.preventDefault();
+    const t=e.touches[0];panX+=t.clientX-lastTouchX;panY+=t.clientY-lastTouchY;lastTouchX=t.clientX;lastTouchY=t.clientY;applyImageTransform();
+  }
+},{passive:false});
+large.addEventListener("touchend",e=>{
+  if(e.touches.length===0&&e.changedTouches.length){
+    const t=e.changedTouches[0],dx=t.clientX-touchStartX,dy=t.clientY-touchStartY;
+    if(zoomScale===1&&Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)){slidePhoto(dx<0?1:-1);}
+    else if(zoomScale===1&&Math.abs(dx)<12&&Math.abs(dy)<12){
+      const now=Date.now();if(now-lastTapAt<300){zoomScale=2;applyImageTransform();}lastTapAt=now;
+    }
+  }
+  if(e.touches.length<2)pinchStartDistance=0;
+},{passive:true});
 function renderGallery(){const term=searchInput.value.trim().toLowerCase();gallery.replaceChildren();const list=allPhotos.filter(p=>{const cat=getCategory(p),name=(p.name||p.filename||"Chetan Arts").toLowerCase();return p.url&&(!term||name.includes(term)||cat.toLowerCase().includes(term))&&(activeCategory==="All"||cat===activeCategory);});
 if(!list.length){const e=document.createElement("div");e.className="empty";e.textContent=allPhotos.length?"આ શોધ અથવા કેટેગરીમાં કોઈ ફોટો મળ્યો નથી.":"હજુ કોઈ ફોટો ઉપલબ્ધ નથી.";gallery.appendChild(e);}
 list.forEach(photo=>{const card=document.createElement("article");card.className="photo-card";const wrap=document.createElement("div");wrap.className="photo-wrap";const img=document.createElement("img");img.className="photo";img.src=photo.url;img.alt=photo.name||"Chetan Arts design";img.loading="lazy";img.onerror=()=>{img.alt="ફોટો લોડ થયો નથી";};img.onclick=()=>{currentPhotoIndex=viewerPhotos().findIndex(p=>p.url===photo.url);showPhoto(currentPhotoIndex);viewer.style.display="flex";};const label=document.createElement("span");label.className="photo-label";label.textContent=getCategory(photo)==="Other"?"CREATIVE WORK":getCategory(photo).toUpperCase();const name=document.createElement("div");name.className="photo-name";name.textContent=photo.name||photo.filename||"Chetan Arts Design";const cat=document.createElement("div");cat.className="photo-category";cat.textContent="Chetan Arts • "+getCategory(photo);wrap.append(img,label);card.append(wrap,name,cat);
@@ -50,7 +94,7 @@ if(adminToken&&photo.filename){const actions=document.createElement("div");actio
 gallery.appendChild(card);});status.textContent=list.length+" ફોટા દેખાય છે • કુલ "+allPhotos.length+" ફોટા";}
 async function loadGallery(){status.textContent="ફોટા લોડ થઈ રહ્યા છે...";try{const r=await fetch("./gallery.json?refresh="+Date.now(),{cache:"no-store"});if(!r.ok)throw Error("gallery.json મળ્યું નથી");const d=await r.json();allPhotos=Array.isArray(d)?d:(Array.isArray(d.images)?d.images:[]);renderGallery();}catch(e){status.textContent="ફોટા લોડ થયા નથી. ઇન્ટરનેટ અથવા gallery.json તપાસો.";gallery.replaceChildren();console.error(e);}}
 document.querySelectorAll(".filter").forEach(b=>b.onclick=()=>{document.querySelectorAll(".filter").forEach(x=>x.classList.remove("active"));b.classList.add("active");activeCategory=b.dataset.category;renderGallery();});searchInput.addEventListener("input",renderGallery);
-function closeViewer(){viewer.style.display="none";large.src="";}viewer.onclick=e=>{if(e.target===viewer)closeViewer();};
+function closeViewer(){viewer.style.display="none";large.src="";resetImageZoom();}viewer.onclick=e=>{if(e.target===viewer)closeViewer();};
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeViewer();if(viewer.style.display==="flex"&&e.key==="ArrowLeft")showPhoto(currentPhotoIndex-1);if(viewer.style.display==="flex"&&e.key==="ArrowRight")showPhoto(currentPhotoIndex+1);});
 
 document.getElementById("loginButton").onclick=async()=>{msg.textContent="Login થઈ રહ્યું છે...";try{const r=await fetch(API_BASE+"/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("adminEmail").value.trim(),password:document.getElementById("adminPassword").value})});const d=await r.json();if(!r.ok)throw Error(d.error||"Login નિષ્ફળ થયું");adminToken=d.token;panel.hidden=false;document.getElementById("adminPassword").value="";msg.textContent="Login સફળ થયું!";renderGallery();}catch(e){msg.textContent="Login ભૂલ: "+e.message;}};
