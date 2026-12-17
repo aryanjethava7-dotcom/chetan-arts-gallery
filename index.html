@@ -39,7 +39,7 @@ footer{background:var(--b);color:#bbb;text-align:center;padding:25px 15px;font-s
 <script>
 "use strict";
 const gallery=document.getElementById("gallery"),status=document.getElementById("status"),viewer=document.getElementById("viewer"),large=document.getElementById("large"),searchInput=document.getElementById("searchInput"),API_BASE="https://chetan-arts-api.aryanjethava7.workers.dev",msg=document.getElementById("adminMessage"),panel=document.getElementById("uploadPanel");
-let allPhotos=[],activeCategory="All",adminToken=null,currentPhotoIndex=0,touchStartX=0;
+let allPhotos=[],activeCategory="All",adminToken=null,currentPhotoIndex=0;
 document.getElementById("year").textContent=new Date().getFullYear();
 document.getElementById("adminToggle").onclick=()=>{const box=document.getElementById("adminBox");box.hidden=!box.hidden;document.getElementById("adminToggle").querySelector("span").textContent=box.hidden?"＋":"−";};
 function getCategory(photo){const t=((photo.name||"")+" "+(photo.filename||"")).toLowerCase();if(t.includes("acrylic"))return"Acrylic";if(t.includes("led"))return"LED";if(t.includes("acp"))return"ACP";if(t.includes("nameplate")||t.includes("name plate")||t.includes("name-plate"))return"Name Plate";return"Other";}
